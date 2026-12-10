@@ -144,20 +144,28 @@ const profileField: Field = { key: 'profile', label: 'SRC 原生档案', kind: '
 export function srcRunConfiguration(script: Readonly<Script>) {
   const config = script.adapterConfig as Input ?? {}
   const account = script.accountConfig as Input ?? {}
-  const expected = script.address ?? (profileName(account) === 'src' || script.emulatorId || script.gameId ? config.address : undefined)
+  const emulator = object(script.emulator)
+  const game = object(script.game)
+  const associatedAddress = emulator.address || (!script.emulatorId && game.kind === 'adb' ? game.address || config.address : undefined)
+  const expected = script.address ?? (usesAccountAdbTarget(account) ? associatedAddress : config.address)
   return srcLaunch(config, account, expected)
+}
+
+function usesAccountAdbTarget(account: Input) {
+  return profileName(account) !== 'src'
 }
 
 function srcAccountTags(_config: Input, account: Input) {
   return [{ text: `档案：${profileName(account)}`, tone: 'primary' as const }]
 }
 
-export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
+export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccountAdbTarget: typeof usesAccountAdbTarget } = {
   id: 'src', title: '崩坏：星穹铁道 · StarRailCopilot', group: '游戏专项', supports: windowsOnly,
   description: '运行账号选择的 SRC 原生档案，在其队列进入等待后结束本轮。',
   scriptFields: [executableField('Windows 安装目录中的 src.exe')],
   accountFields: [profileField],
   accountTags: srcAccountTags,
+  usesAccountAdbTarget,
   detailComponents: script => [{
     type: 'metrics', title: 'SRC 原生运行配置', query: 'src.native.preview', queryInput: { scriptId: script.id },
     fixed: { scriptId: script.id }, fields: [profileField],

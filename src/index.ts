@@ -10,10 +10,15 @@ export default function createFeature({ dataDir }: FeatureRuntime) {
   return adapterFeature(src, { apply(ctx) {
     registerNativeConfiguration(ctx, dataDir, src.id, srcNativeConfiguration, updateSrcSettings)
     ctx.on('mas/before-targets', async (script, options) => {
-      if (script.adapter !== src.id || script.emulatorId || !options.claimAdb) return
+      if (script.adapter !== src.id) return
       const { serial } = await srcRunConfiguration(script)
       options.signal.throwIfAborted()
-      options.claimAdb(serial)
+      const inheritedAddress = (script.adapterConfig as Input | undefined)?.address
+      if (src.usesAccountAdbTarget(script.accountConfig as Input ?? {}) && (script.emulatorId || (script.game as Input | undefined)?.kind === 'adb')
+        && typeof inheritedAddress === 'string' && inheritedAddress.trim().toLowerCase() !== serial.toLowerCase()) {
+        throw new Error('运行快照中的 ADB 地址与 SRC 原生档案不同，请更新宿主并检查设备关联')
+      }
+      if (!script.emulatorId) options.claimAdb?.(serial)
     })
     ctx.inject(['mas.ui', 'mas.scripts'], scope => {
       const scripts = scope.get('mas.scripts') as ScriptManager
