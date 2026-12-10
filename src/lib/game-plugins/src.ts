@@ -4,7 +4,7 @@ import type { AdapterSpec } from '@auto-mas/plugin-sdk/server/adapters'
 import type { Input } from '@auto-mas/plugin-sdk/server/ui'
 import { assertWindowsProgramIdle, executableField, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '../../shared/game-plugins/native-config.ts'
-import { srcSettingsFields } from './src-settings.ts'
+import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
 
 export const srcProgram = (input: Input) => prepareExecutable(input, 'SRC Windows 发行版', ['src.exe'])
 
@@ -44,17 +44,18 @@ export async function srcSettings(root: string) {
   }
   const serial = object(alas.Emulator).Serial
   if (typeof serial !== 'string' || !serial.trim() || /^auto$/iu.test(serial)) throw new Error('请在 SRC 中设置明确的 ADB 设备地址')
-  return { serial: serial.trim() }
+  return { serial: serial.trim(), native }
 }
 
 export async function srcNativePreview(input: Input) {
   const { installRoot } = await srcProgram(input)
-  const { serial } = await srcSettings(installRoot)
+  const { serial, native } = await srcSettings(installRoot)
   return [
     { label: '原生配置', value: 'src' },
     { label: 'ADB 设备', value: /^[a-z0-9_.:\[\]%-]{1,160}$/iu.test(serial) ? serial : '请在 SRC 中核对设备' },
     { label: '程序启动', value: '自动运行 src' },
     { label: '任务队列为空', value: '关闭游戏' },
+    ...describeSrcStages(native),
   ]
 }
 
@@ -86,7 +87,7 @@ async function srcLaunch(config: Input, target?: unknown) {
   if (typeof target === 'string' && target && target.toLowerCase() !== settings.serial.toLowerCase()) {
     throw new Error('托管关联的 ADB 地址和 SRC 原生配置不同，请选择同一个设备')
   }
-  return { ...program, ...settings }
+  return { ...program, serial: settings.serial }
 }
 
 export const src: AdapterSpec = {

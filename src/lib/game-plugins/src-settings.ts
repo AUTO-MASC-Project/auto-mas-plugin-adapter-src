@@ -34,6 +34,37 @@ export const srcSettingsFields: Field[] = [
   { key: 'fuelReserve', label: '保留燃料数量', kind: 'number', hint: '留空沿用原生配置。' },
 ]
 
+export function describeSrcStages(config: Input) {
+  const read = (parent: unknown): Input => parent && typeof parent === 'object' && !Array.isArray(parent) ? parent as Input : {}
+  const stage = (key: unknown) => srcStages.find(([id]) => id === key)?.[1] ?? '原生设置中未识别'
+  const dungeon = read(config.Dungeon)
+  const ornament = read(config.Ornament)
+  const weekly = read(config.Weekly)
+  const universe = read(config.Rogue)
+  const ornamentSettings = read(ornament.Ornament)
+  const dungeonSettings = read(dungeon.Dungeon)
+  const dungeonEnabled = read(dungeon.Scheduler).Enable
+  const usesOrnament = ornamentSettings.UseStamina === true
+  function useSetting(value: unknown) { return typeof value === 'boolean' ? value ? '启用' : '停用' : '沿用原生默认' }
+  function fuelReserve(value: unknown) {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 9999 ? value : '沿用原生默认'
+  }
+  function scheduled(config: Input, value: unknown) {
+    return read(config.Scheduler).Enable === false ? '停用' : stage(value)
+  }
+  const power = read((usesOrnament ? ornament : dungeon).TrailblazePower)
+  return [
+    { label: '每日副本', value: usesOrnament ? scheduled(ornament, ornamentSettings.Dungeon) : dungeonEnabled === false ? '停用' : stage(dungeonSettings.Name) },
+    { label: '遗器双倍关卡', value: stage(dungeonSettings.NameAtDoubleRelic) },
+    { label: '材料双倍关卡', value: stage(dungeonSettings.NameAtDoubleCalyx) },
+    { label: '历战余响', value: scheduled(weekly, read(weekly.Weekly).Name) },
+    { label: '模拟宇宙', value: scheduled(universe, read(universe.RogueWorld).World) },
+    { label: '使用储备开拓力', value: useSetting(power.ExtractReservedTrailblazePower) },
+    { label: '使用燃料', value: useSetting(power.UseFuel) },
+    { label: '保留燃料数量', value: fuelReserve(power.FuelReserve) },
+  ]
+}
+
 function object(value: unknown): Input {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('SRC 原生配置结构无法识别')
   return value as Input
