@@ -77,6 +77,15 @@ function section(parent: Input, key: string) {
 
 export function updateSrcSettings(raw: string, input: Input) {
   const config = object(JSON.parse(raw.replace(/^\uFEFF/u, '')))
+  applySrcSettings(config, input)
+  return JSON.stringify(config, null, 2) + '\n'
+}
+
+/**
+ * Writes the selected stage settings into a parsed SRC profile. `planner` also turns off the growth planner and
+ * fuel-only planning, which the original did on every run so the chosen stages are not overridden.
+ */
+export function applySrcSettings(config: Input, input: Input, options: { planner?: boolean } = {}) {
   const selected: Partial<Record<keyof typeof choices, string>> = {}
   for (const [key, options] of Object.entries(choices) as [keyof typeof choices, { value: string }[]][]) {
     const value = input[key]
@@ -128,7 +137,8 @@ export function updateSrcSettings(raw: string, input: Input) {
       if (reservePower) power.ExtractReservedTrailblazePower = reservePower === 'on'
       if (useFuel) power.UseFuel = useFuel === 'on'
       if (fuelReserve !== undefined) power.FuelReserve = fuelReserve
+      if (options.planner) power.FuelOnlyPlanner = false
     }
   }
-  return JSON.stringify(config, null, 2) + '\n'
+  if (options.planner) section(section(config, 'Dungeon'), 'PlannerTarget').Enable = false
 }

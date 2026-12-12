@@ -7,6 +7,9 @@ import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { assertWindowsProgramIdle, executableField, existingPath, optionalText, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '../../shared/game-plugins/native-config.ts'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
+import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountTags as srcAccountDisplay, srcFromLegacy } from './src-account.ts'
+import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
+import { patchSrcJson } from './src-runtime.ts'
 
 export const srcProgram = (input: Input) => prepareExecutable(input, 'SRC Windows 发行版', ['src.exe'])
 
@@ -68,9 +71,6 @@ export async function srcSettings(root: string, name = 'src') {
     throw new Error('请在 SRC 中将启动时自动运行的配置设为 src，且只自动启动这一个配置')
   }
   const alas = object(native.Alas)
-  if (object(alas.Optimization).WhenTaskQueueEmpty !== 'close_game') {
-    throw new Error('请在 SRC 的优化设置中将任务队列为空时的操作设为关闭游戏')
-  }
   const serial = object(alas.Emulator).Serial
   if (typeof serial !== 'string' || !serial.trim() || /^auto$/iu.test(serial)) throw new Error('请在 SRC 中设置明确的 ADB 设备地址')
   return { serial: serial.trim(), native }
@@ -156,14 +156,18 @@ function usesAccountAdbTarget(account: Input) {
 }
 
 function srcAccountTags(_config: Input, account: Input) {
-  return [{ text: `档案：${profileName(account)}`, tone: 'primary' as const }]
+  return srcAccountDisplay(account, profileName(account))
 }
 
 export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccountAdbTarget: typeof usesAccountAdbTarget } = {
   id: 'src', title: '崩坏：星穹铁道 · StarRailCopilot', group: '游戏专项', supports: windowsOnly,
   description: '运行账号选择的 SRC 原生档案，在其队列进入等待后结束本轮。',
   scriptFields: [executableField('Windows 安装目录中的 src.exe')],
-  accountFields: [profileField],
+  accountFields: [profileField, ...srcAccountFields],
+  runDefaults: { attempts: 3, idleMinutes: 10 },
+  parseTaskLog: line => parseSrcTaskLog(line),
+  observeLog: () => observeSrcLog(),
+  fromLegacy: srcFromLegacy,
   accountTags: srcAccountTags,
   usesAccountAdbTarget,
   detailComponents: script => [{
@@ -186,7 +190,9 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccoun
     const program = await srcLaunch(input, {})
     return { command: program.command, installRoot: program.installRoot, address: program.serial }
   },
+  prepareAccount: async (_script, input) => prepareSrcAccount(input),
   async validateAccount(script, account) {
+    srcAccount(account)
     if (profileName(account) !== 'src') await srcLaunch(script.adapterConfig as Input ?? {}, account)
   },
   async validateRun(script) { await srcRunConfiguration(script) },
@@ -194,6 +200,11 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccoun
     const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script)
     await Promise.all([join(cwd, 'src.exe'), join(cwd, 'toolkit', 'python.exe')].map(
       program => assertWindowsProgramIdle(program, options.signal)))
-    await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), true)
+    const restore = await patchSrcJson(cwd, join(cwd, 'config', `${name}.json`), config => applySrcRunSettings(config, srcAccount(script.accountConfig as Input ?? {})))
+    try {
+      await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), true)
+    } finally {
+      await restore().catch(error => options.log(`还原 SRC 临时配置失败：${error instanceof Error ? error.message : String(error)}`))
+    }
   },
 }
