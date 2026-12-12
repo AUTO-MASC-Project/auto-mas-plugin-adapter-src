@@ -1,4 +1,4 @@
-import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
+import type { Field, FormSection, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { srcStages } from './src-stages.ts'
 
 /** Server codes are what SRC stores in `Alas.Emulator.PackageName`. */
@@ -29,23 +29,30 @@ const stageChoices = {
 }
 
 const overriding = { key: 'stageOverride', equals: true }
+const stageSection = '关卡覆写'
 
 export const srcAccountFields: Field[] = [
-  { key: 'server', label: '游戏服务器', kind: 'select', default: '',
+  { key: 'server', label: '游戏服务器', kind: 'select', default: '', section: '登录凭证',
     options: [{ value: '', label: '沿用原生配置' }, ...srcServers.map(({ value, label }) => ({ value, label }))],
-    hint: '运行时写入 SRC 的服务器（PackageName），SRC 据此启动对应的游戏包。' },
-  { key: 'stageOverride', label: '覆写关卡设置', kind: 'boolean', default: false,
-    hint: '开启后，本账号运行时用下面的关卡与开拓力设置临时覆盖 SRC 原生档案，结束后还原；同时关闭养成规划。关闭则完全沿用原生档案。' },
-  { key: 'stageChannel', label: '每日副本刷取类型', kind: 'select', default: 'Relic', options: [...channels], visibleWhen: overriding },
-  { key: 'stageRelic', label: '遗器关卡', kind: 'select', default: '-', options: stageChoices.stageRelic, visibleWhen: overriding },
-  { key: 'stageMaterials', label: '材料关卡', kind: 'select', default: '-', options: stageChoices.stageMaterials, visibleWhen: overriding,
-    hint: '凝滞虚影只在刷取类型为材料时使用，不会写入双倍材料关卡。' },
-  { key: 'stageOrnament', label: '饰品关卡', kind: 'select', default: '-', options: stageChoices.stageOrnament, visibleWhen: overriding },
-  { key: 'stageEchoOfWar', label: '历战余响', kind: 'select', default: '-', options: stageChoices.stageEchoOfWar, visibleWhen: overriding },
-  { key: 'stageUniverse', label: '模拟宇宙', kind: 'select', default: '-', options: stageChoices.stageUniverse, visibleWhen: overriding },
-  { key: 'stageReservePower', label: '使用储备开拓力', kind: 'boolean', default: false, visibleWhen: overriding },
-  { key: 'stageUseFuel', label: '使用燃料', kind: 'boolean', default: false, visibleWhen: overriding },
-  { key: 'stageFuelReserve', label: '保留燃料数量', kind: 'number', default: 5, visibleWhen: overriding, hint: '0–9999。' },
+    hint: '运行时写入 SRC 的 PackageName，SRC 据此启动对应的游戏包。' },
+  ...([
+    { key: 'stageOverride', label: '覆写关卡设置', kind: 'boolean', default: false,
+      hint: '开启后运行时临时覆盖原生档案的关卡与开拓力设置并关闭养成规划，结束后还原。' },
+    { key: 'stageChannel', label: '每日副本刷取类型', kind: 'select', default: 'Relic', options: [...channels], visibleWhen: overriding },
+    { key: 'stageRelic', label: '遗器关卡', kind: 'select', default: '-', options: stageChoices.stageRelic, visibleWhen: overriding },
+    { key: 'stageMaterials', label: '材料关卡', kind: 'select', default: '-', options: stageChoices.stageMaterials, visibleWhen: overriding,
+      hint: '凝滞虚影只在刷取类型为材料时使用，不会写入双倍材料关卡。' },
+    { key: 'stageOrnament', label: '饰品关卡', kind: 'select', default: '-', options: stageChoices.stageOrnament, visibleWhen: overriding },
+    { key: 'stageEchoOfWar', label: '历战余响', kind: 'select', default: '-', options: stageChoices.stageEchoOfWar, visibleWhen: overriding },
+    { key: 'stageUniverse', label: '模拟宇宙', kind: 'select', default: '-', options: stageChoices.stageUniverse, visibleWhen: overriding },
+    { key: 'stageReservePower', label: '使用储备开拓力', kind: 'boolean', default: false, visibleWhen: overriding },
+    { key: 'stageUseFuel', label: '使用燃料', kind: 'boolean', default: false, visibleWhen: overriding },
+    { key: 'stageFuelReserve', label: '保留燃料数量', kind: 'number', default: 5, visibleWhen: overriding, hint: '0–9999。' },
+  ] as Field[]).map(field => ({ ...field, section: stageSection })),
+]
+
+export const srcAccountSections: FormSection[] = [
+  { title: stageSection, description: '只作用于本账号，关闭时完全沿用 SRC 原生档案。', collapsed: true },
 ]
 
 export type SrcStage = {

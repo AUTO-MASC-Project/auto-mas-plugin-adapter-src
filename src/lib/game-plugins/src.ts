@@ -7,7 +7,7 @@ import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { assertWindowsProgramIdle, executableField, existingPath, optionalText, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '../../shared/game-plugins/native-config.ts'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
-import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountTags as srcAccountDisplay, srcFromLegacy } from './src-account.ts'
+import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy } from './src-account.ts'
 import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
 import { patchSrcJson } from './src-runtime.ts'
 
@@ -164,6 +164,7 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccoun
   description: '运行账号选择的 SRC 原生档案，在其队列进入等待后结束本轮。',
   scriptFields: [executableField('Windows 安装目录中的 src.exe')],
   accountFields: [profileField, ...srcAccountFields],
+  accountSections: srcAccountSections,
   runDefaults: { attempts: 3, idleMinutes: 10 },
   parseTaskLog: line => parseSrcTaskLog(line),
   observeLog: () => observeSrcLog(),
