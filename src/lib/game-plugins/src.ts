@@ -118,7 +118,7 @@ export async function srcLaunch(config: Input, account: Input, target?: unknown)
   const name = profileName(account)
   const settings = await srcSettings(root, name)
   if (typeof target === 'string' && target && target.toLowerCase() !== settings.serial.toLowerCase()) {
-    throw new Error('托管关联的 ADB 地址和 SRC 原生配置不同，请选择同一个设备')
+    throw new Error('所选设备的 ADB 地址和 SRC 原生档案不同，请选择同一个设备')
   }
   const serial = settings.serial
   const logs = { directory: join(root, 'log'), filenames: new RegExp(`^\\d{4}-\\d{2}-\\d{2}_${name.split('_', 1)[0]}\\.txt$`, 'u') }
@@ -141,25 +141,22 @@ export async function srcLaunch(config: Input, account: Input, target?: unknown)
 const profileField: Field = { key: 'profile', label: 'SRC 原生档案', kind: 'select', source: 'src.profiles', sourceBy: 'scriptId',
   hint: '留空沿用 src。选择其它档案可使用独立的任务、设备和运行状态。' }
 
-export function srcRunConfiguration(script: Readonly<Script>) {
-  const config = script.adapterConfig as Input ?? {}
-  const account = script.accountConfig as Input ?? {}
-  const emulator = object(script.emulator)
-  const game = object(script.game)
-  const associatedAddress = emulator.address || (!script.emulatorId && game.kind === 'adb' ? game.address || config.address : undefined)
-  const expected = script.address ?? (usesAccountAdbTarget(account) ? associatedAddress : config.address)
-  return srcLaunch(config, account, expected)
-}
-
-function usesAccountAdbTarget(account: Input) {
-  return profileName(account) !== 'src'
+/**
+ * Resolves the SRC launch for a run. With an emulator target the host device must match the profile serial;
+ * `serial` is the prepared ADB serial at run time, otherwise the plan's static address is used when known
+ * (managed emulators have none before preparation). Without an emulator target the profile serial is authoritative.
+ */
+export function srcRunConfiguration(script: Readonly<Script>, serial?: string) {
+  const target = script.target
+  const expected = target?.kind === 'emulator' ? serial ?? (target.emulator?.address || target.game?.address || undefined) : undefined
+  return srcLaunch(script.adapterConfig as Input ?? {}, script.accountConfig as Input ?? {}, expected)
 }
 
 function srcAccountTags(_config: Input, account: Input) {
   return srcAccountDisplay(account, profileName(account))
 }
 
-export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccountAdbTarget: typeof usesAccountAdbTarget } = {
+export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
   id: 'src', title: '崩坏：星穹铁道 · StarRailCopilot', group: '游戏专项', supports: windowsOnly,
   isolation: { mode: 'managed', idle: srcIdle },
   description: '运行账号选择的 SRC 原生档案，在其队列进入等待后结束本轮。',
@@ -171,7 +168,7 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccoun
   observeLog: () => observeSrcLog(),
   fromLegacy: srcFromLegacy,
   accountTags: srcAccountTags,
-  usesAccountAdbTarget,
+  targets: { supports: [{ kind: 'emulator' }, { kind: 'other', note: '由 SRC 按原生档案连接设备' }] },
   detailComponents: script => [{
     type: 'metrics', title: 'SRC 原生运行配置', query: 'src.native.preview', queryInput: { scriptId: script.id },
     fixed: { scriptId: script.id }, fields: [profileField],
@@ -190,7 +187,7 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccoun
   })],
   prepare: async input => {
     const program = await srcLaunch(input, {})
-    return { command: program.command, installRoot: program.installRoot, address: program.serial }
+    return { command: program.command, installRoot: program.installRoot }
   },
   prepareAccount: async (_script, input) => prepareSrcAccount(input),
   async validateAccount(script, account) {
@@ -199,7 +196,8 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccoun
   },
   async validateRun(script) { await srcRunConfiguration(script) },
   async run(script, options) {
-    const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script)
+    const target = options.target
+    const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script, target?.kind === 'emulator' ? target.adb.serial : undefined)
     if (!options.files) throw new Error('当前 AUTO-MAS 版本过旧，不支持托管 SRC 配置，请先更新 AUTO-MAS')
     await assertSrcIdle(cwd, options.signal)
     await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`), config => applySrcRunSettings(config, srcAccount(script.accountConfig as Input ?? {})))
