@@ -1,6 +1,6 @@
 import { adapterFeature } from '@auto-mas/plugin-sdk/server/adapters'
 import { text, ui, type FeatureRuntime } from '@auto-mas/plugin-sdk/server/features'
-import { registerNativeConfiguration } from './shared/game-plugins/native-config.ts'
+import { registerNativeConfiguration } from '@auto-mas/plugin-sdk/server/native-config'
 import { src, srcNativeConfiguration, srcNativePreview, srcProfiles, srcRunConfiguration } from './lib/game-plugins/src.ts'
 import { updateSrcSettings } from './lib/game-plugins/src-settings.ts'
 import type { ScriptManager } from '@auto-mas/plugin-sdk/server/script-manager'

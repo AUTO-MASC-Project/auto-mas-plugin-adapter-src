@@ -1,3 +1,4 @@
+import { parseFields } from '@auto-mas/plugin-sdk/server/fields'
 import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { srcStages } from './src-stages.ts'
 
@@ -31,7 +32,8 @@ export const srcSettingsFields: Field[] = [
   option('universe', '模拟宇宙'),
   option('reservePower', '使用储备开拓力'),
   option('useFuel', '使用燃料'),
-  { key: 'fuelReserve', label: '保留燃料数量', kind: 'number', hint: '留空沿用原生配置。' },
+  { key: 'fuelReserve', label: '保留燃料数量', kind: 'number', min: 0, max: 9999, step: 1,
+    visibleWhen: { not: { key: 'useFuel', equals: 'off' } }, hint: '留空沿用原生配置。' },
 ]
 
 export function describeSrcStages(config: Input) {
@@ -77,7 +79,7 @@ function section(parent: Input, key: string) {
 
 export function updateSrcSettings(raw: string, input: Input) {
   const config = object(JSON.parse(raw.replace(/^\uFEFF/u, '')))
-  applySrcSettings(config, input)
+  applySrcSettings(config, parseFields(srcSettingsFields, input))
   return JSON.stringify(config, null, 2) + '\n'
 }
 

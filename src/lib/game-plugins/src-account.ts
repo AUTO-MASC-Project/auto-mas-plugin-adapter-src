@@ -1,3 +1,4 @@
+import type { FieldCondition } from '@auto-mas/plugin-sdk/server/fields'
 import type { Field, FormSection, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { srcStages } from './src-stages.ts'
 
@@ -28,7 +29,7 @@ const stageChoices = {
   stageUniverse: [skip, ...stageOptions('Simulated_Universe_World_')],
 }
 
-const overriding = { key: 'stageOverride', equals: true }
+const overriding: FieldCondition = { key: 'stageOverride', equals: true }
 const stageSection = '关卡覆写'
 
 export const srcAccountFields: Field[] = [
@@ -47,7 +48,7 @@ export const srcAccountFields: Field[] = [
     { key: 'stageUniverse', label: '模拟宇宙', kind: 'select', default: '-', options: stageChoices.stageUniverse, visibleWhen: overriding },
     { key: 'stageReservePower', label: '使用储备开拓力', kind: 'boolean', default: false, visibleWhen: overriding },
     { key: 'stageUseFuel', label: '使用燃料', kind: 'boolean', default: false, visibleWhen: overriding },
-    { key: 'stageFuelReserve', label: '保留燃料数量', kind: 'number', default: 5, visibleWhen: overriding, hint: '0–9999。' },
+    { key: 'stageFuelReserve', label: '保留燃料数量', kind: 'number', default: 5, min: 0, max: 9999, step: 1, visibleWhen: overriding },
   ] as Field[]).map(field => ({ ...field, section: stageSection })),
 ]
 
