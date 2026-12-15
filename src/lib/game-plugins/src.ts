@@ -4,12 +4,12 @@ import { parse } from 'yaml'
 import type { AdapterSpec } from '@auto-mas/plugin-sdk/server/adapters'
 import type { Script } from '@auto-mas/plugin-sdk/server/execution'
 import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
-import { assertWindowsProgramIdle, executableField, existingPath, optionalText, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
+import { executableField, existingPath, optionalText, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '../../shared/game-plugins/native-config.ts'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
 import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy } from './src-account.ts'
 import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
-import { patchSrcJson } from './src-runtime.ts'
+import { assertSrcIdle, patchSrcJson, srcIdle } from './src-runtime.ts'
 
 export const srcProgram = (input: Input) => prepareExecutable(input, 'SRC Windows 发行版', ['src.exe'])
 
@@ -161,6 +161,7 @@ function srcAccountTags(_config: Input, account: Input) {
 
 export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccountAdbTarget: typeof usesAccountAdbTarget } = {
   id: 'src', title: '崩坏：星穹铁道 · StarRailCopilot', group: '游戏专项', supports: windowsOnly,
+  isolation: { mode: 'managed', idle: srcIdle },
   description: '运行账号选择的 SRC 原生档案，在其队列进入等待后结束本轮。',
   scriptFields: [executableField('Windows 安装目录中的 src.exe')],
   accountFields: [profileField, ...srcAccountFields],
@@ -199,13 +200,9 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags; usesAccoun
   async validateRun(script) { await srcRunConfiguration(script) },
   async run(script, options) {
     const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script)
-    await Promise.all([join(cwd, 'src.exe'), join(cwd, 'toolkit', 'python.exe')].map(
-      program => assertWindowsProgramIdle(program, options.signal)))
-    const restore = await patchSrcJson(cwd, join(cwd, 'config', `${name}.json`), config => applySrcRunSettings(config, srcAccount(script.accountConfig as Input ?? {})))
-    try {
-      await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), true)
-    } finally {
-      await restore().catch(error => options.log(`还原 SRC 临时配置失败：${error instanceof Error ? error.message : String(error)}`))
-    }
+    if (!options.files) throw new Error('当前 AUTO-MAS 版本过旧，不支持托管 SRC 配置，请先更新 AUTO-MAS')
+    await assertSrcIdle(cwd, options.signal)
+    await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`), config => applySrcRunSettings(config, srcAccount(script.accountConfig as Input ?? {})))
+    await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), true)
   },
 }
