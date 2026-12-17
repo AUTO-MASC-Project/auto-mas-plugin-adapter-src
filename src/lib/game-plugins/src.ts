@@ -7,7 +7,7 @@ import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { executableField, existingPath, optionalText, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '@auto-mas/plugin-sdk/server/native-config'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
-import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy } from './src-account.ts'
+import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy, srcGameClock } from './src-account.ts'
 import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
 import { srcStageOptionSources, srcStageSourceNames } from './src-stage-options.ts'
 import { assertSrcIdle, patchSrcJson, srcIdle } from './src-runtime.ts'
@@ -167,6 +167,8 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
   accountFields: [profileField, ...srcAccountFields],
   accountSections: srcAccountSections,
   runDefaults: { attempts: 3, idleMinutes: 10 },
+  // The server decides the clock, so it is not plannable; the stage fields are read from the merged run config.
+  gameClock: srcGameClock,
   parseTaskLog: line => parseSrcTaskLog(line),
   observeLog: () => observeSrcLog(),
   fromLegacy: srcFromLegacy,

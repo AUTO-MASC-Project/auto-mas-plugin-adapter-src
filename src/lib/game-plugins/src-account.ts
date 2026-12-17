@@ -1,4 +1,5 @@
 import type { FieldCondition } from '@auto-mas/plugin-sdk/server/fields'
+import { defaultGameClock, serverClock, type GameClock } from '@auto-mas/plugin-sdk/server/game-clock'
 import type { Field, FormSection, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { isSrcStageKey, srcStageLabel, type SrcStageSource } from './src-stage-options.ts'
 
@@ -12,6 +13,21 @@ export const srcServers = [
   { value: 'OVERSEA-Europe', label: '国际服（欧服）' },
   { value: 'OVERSEA-TWHKMO', label: '国际服（港澳台服）' },
 ] as const
+
+const clocks: Partial<Record<string, GameClock>> = {
+  'CN-Official': serverClock('国服', 8, 4),
+  'CN-Bilibili': serverClock('国服', 8, 4),
+  'VN-Official': serverClock('越南服', 8, 4),
+  'OVERSEA-America': serverClock('美服', -5, 4),
+  'OVERSEA-Asia': serverClock('亚服', 8, 4),
+  'OVERSEA-Europe': serverClock('欧服', 1, 4),
+  'OVERSEA-TWHKMO': serverClock('港澳台服', 8, 4),
+}
+
+/** The account server's daily reset; unset or unknown servers keep the default (UTC+8 04:00). */
+export function srcGameClock({ account }: Readonly<{ account: Input }>): GameClock {
+  return typeof account.server === 'string' ? clocks[account.server] ?? defaultGameClock : defaultGameClock
+}
 
 const channels = [{ value: 'Relic', label: '遗器' }, { value: 'Materials', label: '材料' }, { value: 'Ornament', label: '饰品' }] as const
 const keep = { value: '-', label: '沿用原生配置' }
@@ -42,7 +58,7 @@ export const srcAccountFields: Field[] = [
     { key: 'stageReservePower', label: '使用储备开拓力', kind: 'boolean', default: false, visibleWhen: overriding },
     { key: 'stageUseFuel', label: '使用燃料', kind: 'boolean', default: false, visibleWhen: overriding },
     { key: 'stageFuelReserve', label: '保留燃料数量', kind: 'number', default: 5, min: 0, max: 9999, step: 1, visibleWhen: overriding },
-  ] as Field[]).map(field => ({ ...field, section: stageSection })),
+  ] as Field[]).map(field => ({ ...field, section: stageSection, plannable: true })),
 ]
 
 export const srcAccountSections: FormSection[] = [
