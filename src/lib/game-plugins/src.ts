@@ -9,9 +9,10 @@ import { nativeConfigurationComponents, readNativeConfigurationFile, type Native
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
 import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy } from './src-account.ts'
 import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
+import { srcStageOptionSources, srcStageSourceNames } from './src-stage-options.ts'
 import { assertSrcIdle, patchSrcJson, srcIdle } from './src-runtime.ts'
 
-export const srcProgram = (input: Input) => prepareExecutable(input, 'SRC Windows 发行版', ['src.exe'])
+export const srcProgram = (input: Readonly<Input>) => prepareExecutable(input, 'SRC Windows 发行版', ['src.exe'])
 
 function profileName(input: Input) {
   const name = optionalText(input, 'profile') || 'src'
@@ -21,7 +22,7 @@ function profileName(input: Input) {
   return /^src$/iu.test(name) ? 'src' : name
 }
 
-export async function srcProfiles(input: Input) {
+async function srcProfiles(input: Readonly<Input>) {
   const { installRoot: root } = await srcProgram(input)
   const directory = join(root, 'config')
   const info = await lstat(directory)
@@ -138,6 +139,8 @@ export async function srcLaunch(config: Input, account: Input, target?: unknown)
   return { ...program, serial, name, logs, command: python, args: [gui, '--host', '127.0.0.1', '--run', name] }
 }
 
+const installRoot = async (config: Readonly<Input>) => (await srcProgram(config)).installRoot
+
 const profileField: Field = { key: 'profile', label: 'SRC 原生档案', kind: 'select', source: 'src.profiles', sourceBy: 'scriptId',
   hint: '留空沿用 src。选择其它档案可使用独立的任务、设备和运行状态。' }
 
@@ -168,6 +171,20 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
   observeLog: () => observeSrcLog(),
   fromLegacy: srcFromLegacy,
   accountTags: srcAccountTags,
+  exceptions: [{
+    kind: 'option.local-format', summary: '关卡列表从 SRC 的选项定义和中文名称文件读取，SRC 更新后可能暂时读不出来',
+    reason: 'SRC 没有公开的关卡数据，只能解析它界面用的 args.json 与 zh-CN.json', scope: srcStageSourceNames,
+  }, {
+    kind: 'option.hardcoded', summary: '读不到 SRC 的关卡列表时，使用插件内置的关卡表',
+    reason: '旧版或损坏的 SRC 安装没有可读的关卡定义', scope: srcStageSourceNames,
+  }],
+  optionSources: {
+    'src.profiles': {
+      cache: { key: ({ config }) => installRoot(config), watch: async ({ config }) => [join(await installRoot(config), 'config')] },
+      resolve: ({ config }) => srcProfiles(config),
+    },
+    ...srcStageOptionSources(installRoot),
+  },
   targets: { supports: [{ kind: 'emulator' }, { kind: 'other', note: '由 SRC 按原生档案连接设备' }] },
   detailComponents: script => [{
     type: 'metrics', title: 'SRC 原生运行配置', query: 'src.native.preview', queryInput: { scriptId: script.id },

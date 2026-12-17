@@ -1,6 +1,6 @@
 import type { FieldCondition } from '@auto-mas/plugin-sdk/server/fields'
 import type { Field, FormSection, Input } from '@auto-mas/plugin-sdk/server/ui'
-import { srcStages } from './src-stages.ts'
+import { isSrcStageKey, srcStageLabel, type SrcStageSource } from './src-stage-options.ts'
 
 /** Server codes are what SRC stores in `Alas.Emulator.PackageName`. */
 export const srcServers = [
@@ -17,19 +17,13 @@ const channels = [{ value: 'Relic', label: '遗器' }, { value: 'Materials', lab
 const keep = { value: '-', label: '沿用原生配置' }
 const skip = { value: '-', label: '不执行' }
 
-function stageOptions(...prefixes: string[]) {
-  return srcStages.filter(([key]) => prefixes.some(prefix => key.startsWith(prefix))).map(([value, label]) => ({ value, label }))
-}
-
-const stageChoices = {
-  stageRelic: [keep, ...stageOptions('Cavern_of_Corrosion_')],
-  stageMaterials: [keep, ...stageOptions('Calyx_Golden_', 'Calyx_Crimson_', 'Stagnant_Shadow_')],
-  stageOrnament: [keep, ...stageOptions('Divergent_Universe_')],
-  stageEchoOfWar: [skip, ...stageOptions('Echo_of_War_')],
-  stageUniverse: [skip, ...stageOptions('Simulated_Universe_World_')],
-}
-
 const overriding: FieldCondition = { key: 'stageOverride', equals: true }
+
+/** A stage override field: the stages come from the installation, the sentinel stays a static option. */
+function stageField(key: string, label: string, source: SrcStageSource, sentinel: typeof keep | typeof skip, hint?: string): Field {
+  return { key, label, kind: 'select', default: '-', options: [sentinel], source, sourceBy: 'scriptId', visibleWhen: overriding, ...hint ? { hint } : {} }
+}
+
 const stageSection = '关卡覆写'
 
 export const srcAccountFields: Field[] = [
@@ -40,12 +34,11 @@ export const srcAccountFields: Field[] = [
     { key: 'stageOverride', label: '覆写关卡设置', kind: 'boolean', default: false,
       hint: '开启后运行时临时覆盖原生档案的关卡与开拓力设置并关闭养成规划，结束后还原。' },
     { key: 'stageChannel', label: '每日副本刷取类型', kind: 'select', default: 'Relic', options: [...channels], visibleWhen: overriding },
-    { key: 'stageRelic', label: '遗器关卡', kind: 'select', default: '-', options: stageChoices.stageRelic, visibleWhen: overriding },
-    { key: 'stageMaterials', label: '材料关卡', kind: 'select', default: '-', options: stageChoices.stageMaterials, visibleWhen: overriding,
-      hint: '凝滞虚影只在刷取类型为材料时使用，不会写入双倍材料关卡。' },
-    { key: 'stageOrnament', label: '饰品关卡', kind: 'select', default: '-', options: stageChoices.stageOrnament, visibleWhen: overriding },
-    { key: 'stageEchoOfWar', label: '历战余响', kind: 'select', default: '-', options: stageChoices.stageEchoOfWar, visibleWhen: overriding },
-    { key: 'stageUniverse', label: '模拟宇宙', kind: 'select', default: '-', options: stageChoices.stageUniverse, visibleWhen: overriding },
+    stageField('stageRelic', '遗器关卡', 'src.stages.relic', keep),
+    stageField('stageMaterials', '材料关卡', 'src.stages.materials', keep, '凝滞虚影只在刷取类型为材料时使用，不会写入双倍材料关卡。'),
+    stageField('stageOrnament', '饰品关卡', 'src.stages.ornament', keep),
+    stageField('stageEchoOfWar', '历战余响', 'src.stages.echo', skip),
+    stageField('stageUniverse', '模拟宇宙', 'src.stages.universe', skip),
     { key: 'stageReservePower', label: '使用储备开拓力', kind: 'boolean', default: false, visibleWhen: overriding },
     { key: 'stageUseFuel', label: '使用燃料', kind: 'boolean', default: false, visibleWhen: overriding },
     { key: 'stageFuelReserve', label: '保留燃料数量', kind: 'number', default: 5, min: 0, max: 9999, step: 1, visibleWhen: overriding },
@@ -72,6 +65,17 @@ function pick<T extends string>(input: Input, key: string, options: readonly { v
   return found.value
 }
 
+/**
+ * A stage key or the `-` sentinel. Membership is not checked here: the host checks newly chosen values against the
+ * installation's stages when the account is saved, and stored values stay valid after SRC drops a stage.
+ */
+function stageValue(input: Input, key: string, label: string) {
+  const value = input[key]
+  if (value === undefined || value === null || value === '' || value === '-') return '-'
+  if (!isSrcStageKey(value)) throw new Error(`${label}无效`)
+  return value
+}
+
 function flag(input: Input, key: string, label: string) {
   const value = input[key]
   if (value === undefined || value === null || value === '') return false
@@ -90,11 +94,11 @@ export function srcAccount(input: Input): SrcAccount {
   if (!Number.isInteger(fuelReserve) || fuelReserve < 0 || fuelReserve > 9999) throw new Error('保留燃料数量必须是 0–9999 之间的整数')
   const stage: SrcStage = {
     channel: pick(input, 'stageChannel', channels, 'Relic', '每日副本刷取类型'),
-    relic: pick(input, 'stageRelic', stageChoices.stageRelic, '-', '遗器关卡'),
-    materials: pick(input, 'stageMaterials', stageChoices.stageMaterials, '-', '材料关卡'),
-    ornament: pick(input, 'stageOrnament', stageChoices.stageOrnament, '-', '饰品关卡'),
-    echoOfWar: pick(input, 'stageEchoOfWar', stageChoices.stageEchoOfWar, '-', '历战余响'),
-    universe: pick(input, 'stageUniverse', stageChoices.stageUniverse, '-', '模拟宇宙'),
+    relic: stageValue(input, 'stageRelic', '遗器关卡'),
+    materials: stageValue(input, 'stageMaterials', '材料关卡'),
+    ornament: stageValue(input, 'stageOrnament', '饰品关卡'),
+    echoOfWar: stageValue(input, 'stageEchoOfWar', '历战余响'),
+    universe: stageValue(input, 'stageUniverse', '模拟宇宙'),
     reservePower: flag(input, 'stageReservePower', '使用储备开拓力'),
     useFuel: flag(input, 'stageUseFuel', '使用燃料'),
     fuelReserve,
@@ -166,7 +170,7 @@ export function applySrcRunSettings(config: Input, account: SrcAccount, serial?:
   if (account.stage) applySrcStage(config, account.stage)
 }
 
-const stageLabel = (key: string) => key === '-' ? undefined : srcStages.find(([id]) => id === key)?.[1] ?? key
+const stageLabel = (key: string) => key === '-' ? undefined : srcStageLabel(key) ?? key
 
 export function srcAccountTags(account: Input, profile: string) {
   const tags: { text: string; tone?: 'info' | 'primary' | 'success' | 'warning' }[] = [{ text: `档案：${profile}`, tone: 'primary' }]

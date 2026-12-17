@@ -1,14 +1,15 @@
 import { adapterFeature } from '@auto-mas/plugin-sdk/server/adapters'
 import { text, ui, type FeatureRuntime } from '@auto-mas/plugin-sdk/server/features'
 import { registerNativeConfiguration } from '@auto-mas/plugin-sdk/server/native-config'
-import { src, srcNativeConfiguration, srcNativePreview, srcProfiles, srcRunConfiguration } from './lib/game-plugins/src.ts'
-import { updateSrcSettings } from './lib/game-plugins/src-settings.ts'
+import { src, srcNativeConfiguration, srcNativePreview, srcRunConfiguration } from './lib/game-plugins/src.ts'
+import { srcSettingsFields, updateSrcSettings } from './lib/game-plugins/src-settings.ts'
 import type { ScriptManager } from '@auto-mas/plugin-sdk/server/script-manager'
 import type { Input } from '@auto-mas/plugin-sdk/server/ui'
 
 export default function createFeature({ dataDir }: FeatureRuntime) {
   return adapterFeature(src, { apply(ctx) {
-    registerNativeConfiguration(ctx, dataDir, src.id, srcNativeConfiguration, updateSrcSettings)
+    // The host checks the stage values against src.stages.* before the profile is rewritten.
+    registerNativeConfiguration(ctx, dataDir, src.id, srcNativeConfiguration, { fields: srcSettingsFields, apply: updateSrcSettings })
     ctx.on('mas/before-targets', async (script, options) => {
       if (script.adapter !== src.id) return
       // Checks the planned device against the profile; the host claims the device itself for emulator targets.
@@ -25,7 +26,6 @@ export default function createFeature({ dataDir }: FeatureRuntime) {
       }
       ui(scope).scope(scope, undefined, {
         'src.native.preview': input => srcNativePreview(configFor(input), input),
-        'src.profiles': input => srcProfiles(configFor(input)),
       })
     })
   } })

@@ -1,4 +1,4 @@
-// Native SRC stage keys supported by the AUTO-MAS SRC adapter, including older installations.
+// Built-in SRC stage table, including older installations: the option sources fall back to it when the installation cannot be read, and it labels stored stages.
 export const srcStages = [
   ["Calyx_Golden_Memories_Planarcadia", "材料：角色经验（回忆之蕾 二相乐园）"],
   ["Calyx_Golden_Aether_Planarcadia", "材料：武器经验（以太之蕾 二相乐园）"],

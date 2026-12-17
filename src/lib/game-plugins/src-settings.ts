@@ -1,35 +1,43 @@
 import { parseFields } from '@auto-mas/plugin-sdk/server/fields'
 import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
-import { srcStages } from './src-stages.ts'
+import { isSrcStageKey, srcStageLabel, type SrcStageSource } from './src-stage-options.ts'
 
 const inherit = { value: '', label: '沿用原生配置' }
 const disabled = { value: '-', label: '停用' }
 const choices = {
   channel: [{ value: 'relic', label: '遗器' }, { value: 'material', label: '材料' }, { value: 'ornament', label: '饰品' }],
-  relic: stageOptions('Cavern_of_Corrosion_'),
-  material: stageOptions('Calyx_Golden_', 'Calyx_Crimson_', 'Stagnant_Shadow_'),
-  ornament: stageOptions('Divergent_Universe_'),
-  weekly: [disabled, ...stageOptions('Echo_of_War_')],
-  universe: [disabled, ...stageOptions('Simulated_Universe_World_')],
   reservePower: [{ value: 'on', label: '启用' }, { value: 'off', label: '停用' }],
   useFuel: [{ value: 'on', label: '启用' }, { value: 'off', label: '停用' }],
 }
 
-function stageOptions(...prefixes: string[]) {
-  return srcStages.filter(([key]) => prefixes.some(prefix => key.startsWith(prefix))).map(([value, label]) => ({ value, label }))
-}
+/** Stage fields: the stages come from the installation, the sentinels stay static options. `-` turns the task off. */
+const stageSources = {
+  relic: { source: 'src.stages.relic', disables: false },
+  material: { source: 'src.stages.materials', disables: false },
+  ornament: { source: 'src.stages.ornament', disables: false },
+  weekly: { source: 'src.stages.echo', disables: true },
+  universe: { source: 'src.stages.universe', disables: true },
+} satisfies Record<string, { source: SrcStageSource; disables: boolean }>
+
+type Choice = keyof typeof choices | keyof typeof stageSources
 
 function option(key: keyof typeof choices, label: string): Field {
   return { key, label, kind: 'select', options: [inherit, ...choices[key]] }
 }
 
+// The edit form carries the script ID as a fixed input, which the stage sources are queried by.
+function stage(key: keyof typeof stageSources, label: string): Field {
+  const { source, disables } = stageSources[key]
+  return { key, label, kind: 'select', options: disables ? [inherit, disabled] : [inherit], source, sourceBy: 'scriptId' }
+}
+
 export const srcSettingsFields: Field[] = [
   option('channel', '每日副本刷取类型'),
-  option('relic', '遗器关卡'),
-  option('material', '材料关卡'),
-  option('ornament', '饰品关卡'),
-  option('weekly', '历战余响'),
-  option('universe', '模拟宇宙'),
+  stage('relic', '遗器关卡'),
+  stage('material', '材料关卡'),
+  stage('ornament', '饰品关卡'),
+  stage('weekly', '历战余响'),
+  stage('universe', '模拟宇宙'),
   option('reservePower', '使用储备开拓力'),
   option('useFuel', '使用燃料'),
   { key: 'fuelReserve', label: '保留燃料数量', kind: 'number', min: 0, max: 9999, step: 1,
@@ -38,7 +46,7 @@ export const srcSettingsFields: Field[] = [
 
 export function describeSrcStages(config: Input) {
   const read = (parent: unknown): Input => parent && typeof parent === 'object' && !Array.isArray(parent) ? parent as Input : {}
-  const stage = (key: unknown) => srcStages.find(([id]) => id === key)?.[1] ?? '原生设置中未识别'
+  const stage = (key: unknown) => (typeof key === 'string' && srcStageLabel(key)) || '原生设置中未识别'
   const dungeon = read(config.Dungeon)
   const ornament = read(config.Ornament)
   const weekly = read(config.Weekly)
@@ -88,12 +96,20 @@ export function updateSrcSettings(raw: string, input: Input) {
  * fuel-only planning, which the original did on every run so the chosen stages are not overridden.
  */
 export function applySrcSettings(config: Input, input: Input, options: { planner?: boolean } = {}) {
-  const selected: Partial<Record<keyof typeof choices, string>> = {}
+  const selected: Partial<Record<Choice, string>> = {}
   for (const [key, options] of Object.entries(choices) as [keyof typeof choices, { value: string }[]][]) {
     const value = input[key]
     if (value === undefined || value === '') continue
     if (typeof value !== 'string' || !options.some(option => option.value === value)) throw new Error('SRC 配置包含无效的选项')
     selected[key] = value
+  }
+  // Only the key shape is checked here: the host checks native edits against src.stages.* (registered with the edit
+  // form's fields), and account overrides on save.
+  for (const [key, { disables }] of Object.entries(stageSources) as [keyof typeof stageSources, { disables: boolean }][]) {
+    const value = input[key]
+    if (value === undefined || value === '') continue
+    if (!(disables && value === '-') && !isSrcStageKey(value)) throw new Error('SRC 配置包含无效的选项')
+    selected[key] = value as string
   }
   const fuelReserve = input.fuelReserve
   if (fuelReserve !== undefined && (typeof fuelReserve !== 'number' || !Number.isInteger(fuelReserve) || fuelReserve < 0 || fuelReserve > 9999)) {
