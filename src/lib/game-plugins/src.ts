@@ -164,7 +164,8 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
   isolation: { mode: 'managed', idle: srcIdle },
   description: '运行账号选择的 SRC 原生档案，在其队列进入等待后结束本轮。',
   scriptFields: [executableField('Windows 安装目录中的 src.exe')],
-  accountFields: [profileField, ...srcAccountFields],
+  // A native profile carries the device it connects to.
+  accountFields: [{ ...profileField, level: 3 }, ...srcAccountFields],
   accountSections: srcAccountSections,
   runDefaults: { attempts: 3, idleMinutes: 10 },
   // The server decides the clock, so it is not plannable; the stage fields are read from the merged run config.
