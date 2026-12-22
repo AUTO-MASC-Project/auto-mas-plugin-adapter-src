@@ -43,7 +43,7 @@ function stageField(key: string, label: string, source: SrcStageSource, sentinel
 const stageSection = '关卡覆写'
 
 export const srcAccountFields: Field[] = [
-  { key: 'server', label: '游戏服务器', kind: 'select', default: '', section: '登录凭证',
+  { key: 'server', label: '游戏服务器', level: 2, kind: 'select', default: '', section: '登录凭证',
     options: [{ value: '', label: '沿用原生配置' }, ...srcServers.map(({ value, label }) => ({ value, label }))],
     hint: '运行时写入 SRC 的 PackageName，SRC 据此启动对应的游戏包。' },
   ...([
@@ -62,7 +62,7 @@ export const srcAccountFields: Field[] = [
 ]
 
 export const srcAccountSections: FormSection[] = [
-  { title: stageSection, description: '只作用于本账号，关闭时完全沿用 SRC 原生档案。', collapsed: true },
+  { title: stageSection, level: 2, description: '只作用于本账号，关闭时完全沿用 SRC 原生档案。', collapsed: true },
 ]
 
 export type SrcStage = {
