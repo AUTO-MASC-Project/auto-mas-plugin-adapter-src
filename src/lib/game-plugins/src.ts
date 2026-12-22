@@ -7,7 +7,7 @@ import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
 import { executableField, existingPath, optionalText, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '@auto-mas/plugin-sdk/server/native-config'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
-import { applySrcRunSettings, prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy, srcGameClock } from './src-account.ts'
+import { prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy, srcGameClock, srcRunOverride } from './src-account.ts'
 import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
 import { srcStageOptionSources, srcStageSourceNames } from './src-stage-options.ts'
 import { assertSrcIdle, patchSrcJson, srcIdle } from './src-runtime.ts'
@@ -220,7 +220,8 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
     const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script, target?.kind === 'emulator' ? target.adb.serial : undefined)
     if (!options.files) throw new Error('当前 AUTO-MAS 版本过旧，不支持托管 SRC 配置，请先更新 AUTO-MAS')
     await assertSrcIdle(cwd, options.signal)
-    await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`), config => applySrcRunSettings(config, srcAccount(script.accountConfig as Input ?? {})))
+    await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`),
+      template => srcRunOverride(template, srcAccount(script.accountConfig as Input ?? {})))
     await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), true)
   },
 }

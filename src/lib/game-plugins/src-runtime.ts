@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import type { ManagedFiles } from '@auto-mas/plugin-sdk/server/adapters'
+import { overlayLeaves, type ManagedFiles } from '@auto-mas/plugin-sdk/server/adapters'
 import { assertWindowsProgramIdle } from '../../shared/game-plugins/native.ts'
 
 /**
@@ -20,15 +20,6 @@ function contained(root: string, file: string) {
   if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error('SRC 配置文件必须位于安装目录内')
 }
 
-/** Leaves of `after` that differ from `before`; objects are walked, anything else is one leaf. */
-function diff(before: unknown, after: unknown, path: string[], leaves: [string[], unknown][]) {
-  if (isObject(after)) {
-    for (const [key, value] of Object.entries(after)) diff(isObject(before) ? before[key] : undefined, value, [...path, key], leaves)
-    return
-  }
-  if (JSON.stringify(before) !== JSON.stringify(after)) leaves.push([path, after])
-}
-
 async function readRegular(root: string, file: string) {
   contained(root, file)
   const info = await lstat(file)
@@ -37,16 +28,13 @@ async function readRegular(root: string, file: string) {
 }
 
 /**
- * Applies `edit` to the parsed JSON profile and writes only the leaves it changed through `files`. SRC keeps
- * rewriting the same file while it runs (schedules, counters), so the host reverts only those leaves.
+ * Overlays what `override` builds from the parsed JSON profile (the template) and writes only the leaves it changes
+ * through `files`. SRC keeps rewriting the same file while it runs (schedules, counters), so the host reverts only those leaves.
  */
-export async function patchSrcJson(files: ManagedFiles, root: string, file: string, edit: (config: Json) => void) {
-  const config = JSON.parse((await readRegular(root, file)).toString('utf8').replace(/^\uFEFF/u, ''))
-  if (!isObject(config)) throw new Error('SRC 原生配置结构无法识别')
-  const before = structuredClone(config)
-  edit(config)
-  const leaves: [string[], unknown][] = []
-  diff(before, config, [], leaves)
+export async function patchSrcJson(files: ManagedFiles, root: string, file: string, override: (template: Json) => Json) {
+  const template = JSON.parse((await readRegular(root, file)).toString('utf8').replace(/^\uFEFF/u, ''))
+  if (!isObject(template)) throw new Error('SRC 原生配置结构无法识别')
+  const leaves = overlayLeaves(template, override(template))
   if (leaves.length) await files.patch(file, leaves, { format: 'json' })
 }
 
