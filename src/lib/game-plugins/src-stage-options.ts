@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FieldOption } from '@auto-mas/plugin-sdk/server/fields'
 import type { OptionContext, OptionSourceSpec } from '@auto-mas/plugin-sdk/server/option-sources'
-import type { Input } from '@auto-mas/plugin-sdk/server/ui'
 import { srcStages } from './src-stages.ts'
 
 /** Stage kinds by key prefix, in the order SRC lists them; the title is the option group. */
@@ -95,15 +94,15 @@ export async function readSrcStages(installRoot: string, name: SrcStageSource, s
 }
 
 /** The stage option sources (docs/contracts/options.md §3.2), keyed by the installation folder. */
-export function srcStageOptionSources(installRoot: (config: Readonly<Input>) => Promise<string>): Record<SrcStageSource, OptionSourceSpec> {
-  const files = async ({ config }: OptionContext) => {
-    const { args, i18n } = srcStageFiles(await installRoot(config))
+export function srcStageOptionSources(installRoot: (context: OptionContext) => Promise<string>): Record<SrcStageSource, OptionSourceSpec> {
+  const files = async (context: OptionContext) => {
+    const { args, i18n } = srcStageFiles(await installRoot(context))
     return [args, i18n]
   }
   return Object.fromEntries(srcStageSourceNames.map((name): [SrcStageSource, OptionSourceSpec] => [name, {
     localFormat: true,
     fallback: fallbackFor(stageSources[name].prefixes),
-    cache: { key: ({ config }) => installRoot(config), watch: files },
-    resolve: async ({ config, stale }) => readSrcStages(await installRoot(config), name, stale),
+    cache: { key: installRoot, watch: files },
+    resolve: async context => readSrcStages(await installRoot(context), name, context.stale),
   }])) as Record<SrcStageSource, OptionSourceSpec>
 }

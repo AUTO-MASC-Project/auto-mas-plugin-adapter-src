@@ -217,11 +217,9 @@ export function srcAccountTags(account: Input, profile: string) {
 /** Maps a migrated AUTO-MAS SRC script or account. Credentials and the MAS-managed config copies are not carried over. */
 export function srcFromLegacy(legacy: { type: string; config: Input }, scope: 'script' | 'account'): Input {
   if (!/^Src(?:User)?Config$/u.test(legacy.type)) return {}
+  // The program is registered on the script program page and selected by the user.
+  if (scope === 'script') return {}
   const info = record(legacy.config.Info)
-  if (scope === 'script') {
-    const path = typeof info.Path === 'string' ? info.Path.trim().replace(/[\\/]+$/u, '') : ''
-    return path && !path.includes('[redacted]') ? { command: `${path}\\src.exe` } : {}
-  }
   const result: Input = {}
   if (srcServers.some(item => item.value === info.Server)) result.server = info.Server
   const stage = record(legacy.config.Stage)

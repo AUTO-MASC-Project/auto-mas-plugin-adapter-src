@@ -3,16 +3,16 @@ import { join } from 'node:path'
 import { parse } from 'yaml'
 import type { AdapterSpec } from '@auto-mas/plugin-sdk/server/adapters'
 import type { Script } from '@auto-mas/plugin-sdk/server/execution'
+import type { OptionContext } from '@auto-mas/plugin-sdk/server/option-sources'
 import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
-import { executableField, existingPath, optionalText, prepareExecutable, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
+import { existingPath, optionalText, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '@auto-mas/plugin-sdk/server/native-config'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
 import { prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy, srcGameClock, srcRunOverride } from './src-account.ts'
 import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
 import { srcStageOptionSources, srcStageSourceNames } from './src-stage-options.ts'
+import { srcKind, srcProgram, type SrcInstallation } from './src-program.ts'
 import { assertSrcIdle, patchSrcJson, srcIdle } from './src-runtime.ts'
-
-export const srcProgram = (input: Readonly<Input>) => prepareExecutable(input, 'SRC Windows 发行版', ['src.exe'])
 
 function profileName(input: Input) {
   const name = optionalText(input, 'profile') || 'src'
@@ -22,8 +22,7 @@ function profileName(input: Input) {
   return /^src$/iu.test(name) ? 'src' : name
 }
 
-async function srcProfiles(input: Readonly<Input>) {
-  const { installRoot: root } = await srcProgram(input)
+async function srcProfiles(root: string) {
   const directory = join(root, 'config')
   const info = await lstat(directory)
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('SRC 配置目录无效')
@@ -37,8 +36,8 @@ async function srcProfiles(input: Readonly<Input>) {
   }).sort((left, right) => left.label.localeCompare(right.label, 'zh-CN'))
 }
 
-export async function srcNativeConfiguration(config: Input, input: Input): Promise<NativeConfigurationSource & { file: string }> {
-  const { command, installRoot: root } = await srcProgram(config)
+export async function srcNativeConfiguration(_config: Input, input: Input, installation: SrcInstallation): Promise<NativeConfigurationSource & { file: string }> {
+  const { command, installRoot: root } = await srcProgram(installation)
   const name = profileName(input)
   const file = `${name}.json`
   const additionalPrograms = [join(root, 'toolkit', 'python.exe')]
@@ -77,8 +76,8 @@ export async function srcSettings(root: string, name = 'src') {
   return { serial: serial.trim(), native }
 }
 
-export async function srcNativePreview(config: Input, input: Input) {
-  const { installRoot } = await srcProgram(config)
+export async function srcNativePreview(installation: SrcInstallation, input: Input) {
+  const { installRoot } = await srcProgram(installation)
   const name = profileName(input)
   const { serial, native } = await srcSettings(installRoot, name)
   return [
@@ -113,8 +112,8 @@ export function srcObservation(log: (line: string) => void, name = 'src'): Nativ
   }
 }
 
-export async function srcLaunch(config: Input, account: Input, target?: unknown) {
-  const program = await srcProgram(config)
+export async function srcLaunch(installation: SrcInstallation, account: Input, target?: unknown) {
+  const program = await srcProgram(installation)
   const root = program.installRoot
   const name = profileName(account)
   const settings = await srcSettings(root, name)
@@ -139,7 +138,7 @@ export async function srcLaunch(config: Input, account: Input, target?: unknown)
   return { ...program, serial, name, logs, command: python, args: [gui, '--host', '127.0.0.1', '--run', name] }
 }
 
-const installRoot = async (config: Readonly<Input>) => (await srcProgram(config)).installRoot
+const installRoot = async ({ installation }: OptionContext) => (await srcProgram(installation)).installRoot
 
 const profileField: Field = { key: 'profile', label: 'SRC 原生档案', kind: 'select', source: 'src.profiles', sourceBy: 'scriptId',
   hint: '留空沿用 src。选择其它档案可使用独立的任务、设备和运行状态。' }
@@ -152,7 +151,7 @@ const profileField: Field = { key: 'profile', label: 'SRC 原生档案', kind: '
 export function srcRunConfiguration(script: Readonly<Script>, serial?: string) {
   const target = script.target
   const expected = target?.kind === 'emulator' ? serial ?? (target.emulator?.address || target.game?.address || undefined) : undefined
-  return srcLaunch(script.adapterConfig as Input ?? {}, script.accountConfig as Input ?? {}, expected)
+  return srcLaunch(script.installation, script.accountConfig as Input ?? {}, expected)
 }
 
 function srcAccountTags(_config: Input, account: Input) {
@@ -163,7 +162,8 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
   id: 'src', title: '崩坏：星穹铁道 · StarRailCopilot', group: '游戏专项', supports: windowsOnly,
   isolation: { mode: 'managed', idle: srcIdle },
   description: '运行账号选择的 SRC 原生档案，在其队列进入等待后结束本轮。',
-  scriptFields: [executableField('Windows 安装目录中的 src.exe')],
+  installation: { kinds: [srcKind], required: true },
+  scriptFields: [],
   // A native profile carries the device it connects to.
   accountFields: [{ ...profileField, level: 3 }, ...srcAccountFields],
   accountSections: srcAccountSections,
@@ -183,8 +183,8 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
   }],
   optionSources: {
     'src.profiles': {
-      cache: { key: ({ config }) => installRoot(config), watch: async ({ config }) => [join(await installRoot(config), 'config')] },
-      resolve: ({ config }) => srcProfiles(config),
+      cache: { key: installRoot, watch: async context => [join(await installRoot(context), 'config')] },
+      resolve: async context => srcProfiles(await installRoot(context)),
     },
     ...srcStageOptionSources(installRoot),
   },
@@ -205,14 +205,14 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
     }
     return widget
   })],
-  prepare: async input => {
-    const program = await srcLaunch(input, {})
-    return { command: program.command, installRoot: program.installRoot }
+  prepare: async (_input, _previous, context) => {
+    await srcLaunch(context?.installation, {})
+    return {}
   },
   prepareAccount: async (_script, input) => prepareSrcAccount(input),
   async validateAccount(script, account) {
     srcAccount(account)
-    if (profileName(account) !== 'src') await srcLaunch(script.adapterConfig as Input ?? {}, account)
+    if (profileName(account) !== 'src') await srcLaunch(script.installation, account)
   },
   async validateRun(script) { await srcRunConfiguration(script) },
   async run(script, options) {
