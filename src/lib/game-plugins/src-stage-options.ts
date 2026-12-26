@@ -6,13 +6,13 @@ import { srcStages } from './src-stages.ts'
 
 /** Stage kinds by key prefix, in the order SRC lists them; the title is the option group. */
 const kinds = [
-  ['Cavern_of_Corrosion_', '侵蚀隧洞'],
-  ['Calyx_Golden_', '拟造花萼（金）'],
-  ['Calyx_Crimson_', '拟造花萼（赤）'],
-  ['Stagnant_Shadow_', '凝滞虚影'],
-  ['Divergent_Universe_', '饰品提取'],
-  ['Echo_of_War_', '历战余响'],
-  ['Simulated_Universe_World_', '模拟宇宙'],
+  ['Cavern_of_Corrosion_', '侵蚀隧洞', 'Cavern of Corrosion'],
+  ['Calyx_Golden_', '拟造花萼（金）', 'Calyx (Golden)'],
+  ['Calyx_Crimson_', '拟造花萼（赤）', 'Calyx (Crimson)'],
+  ['Stagnant_Shadow_', '凝滞虚影', 'Stagnant Shadow'],
+  ['Divergent_Universe_', '饰品提取', 'Ornament Extraction'],
+  ['Echo_of_War_', '历战余响', 'Echo of War'],
+  ['Simulated_Universe_World_', '模拟宇宙', 'Simulated Universe'],
 ] as const
 
 type Kind = typeof kinds[number][0]
@@ -42,13 +42,10 @@ export function srcStageLabel(key: string) {
   return srcStages.find(([id]) => id === key)?.[1]
 }
 
-function groupOf(key: string) {
-  return kinds.find(([prefix]) => key.startsWith(prefix))?.[1]
-}
-
-function option(value: string, label: string | undefined): FieldOption {
-  const group = groupOf(value)
-  return { value, label: label || srcStageLabel(value) || value, ...group ? { group } : {} }
+function option(value: string, label: string | undefined, english?: string): FieldOption {
+  const [, group, englishGroup] = kinds.find(([prefix]) => value.startsWith(prefix)) ?? []
+  return { value, label: label || srcStageLabel(value) || value, ...group ? { group } : {},
+    ...english ? { translations: { en: { label: english, ...englishGroup ? { group: englishGroup } : {} } } } : {} }
 }
 
 function sortByKind(options: FieldOption[]) {
@@ -71,10 +68,10 @@ async function readJson(file: string) {
 
 export function srcStageFiles(installRoot: string) {
   const config = join(installRoot, 'module', 'config')
-  return { args: join(config, 'argument', 'args.json'), i18n: join(config, 'i18n', 'zh-CN.json') }
+  return { args: join(config, 'argument', 'args.json'), i18n: join(config, 'i18n', 'zh-CN.json'), english: join(config, 'i18n', 'en-US.json') }
 }
 
-/** Reads one stage list from the installation: keys from `args.json`, Chinese labels from `zh-CN.json`. */
+/** Reads one stage list from the installation: keys from `args.json`, Chinese labels from `zh-CN.json`, English ones from `en-US.json`. */
 export async function readSrcStages(installRoot: string, name: SrcStageSource, stale?: (message: string) => void): Promise<FieldOption[]> {
   const { path, prefixes } = stageSources[name]
   const files = srcStageFiles(installRoot)
@@ -84,20 +81,25 @@ export async function readSrcStages(installRoot: string, name: SrcStageSource, s
   if (!Array.isArray(list)) throw new Error(`SRC 的选项定义中没有 ${path.join('.')} 的可选项，可能是 SRC 版本不受支持`)
   const keys = [...new Set(list.filter(isSrcStageKey))].filter(key => prefixes.some(prefix => key.startsWith(prefix)))
   if (!keys.length) throw new Error(`SRC 的选项定义中 ${path.join('.')} 没有可识别的关卡`)
-  let labels: Record<string, unknown> = {}
+  const labelsIn = async (file: string) => {
+    const texts = record(path.slice(1).reduce<unknown>((node, key) => record(node)?.[key], await readJson(file))) ?? {}
+    return (key: string) => typeof texts[key] === 'string' ? texts[key].trim() : undefined
+  }
+  let label: (key: string) => string | undefined = () => undefined
   try {
-    labels = record(path.slice(1).reduce<unknown>((node, key) => record(node)?.[key], await readJson(files.i18n))) ?? {}
+    label = await labelsIn(files.i18n)
   } catch {
     stale?.('无法读取 SRC 的中文名称文件，部分关卡以内置名称或代号显示')
   }
-  return sortByKind(keys.map(key => option(key, typeof labels[key] === 'string' ? labels[key].trim() : undefined)))
+  // Only the English console shows these, so an installation without them needs no warning.
+  const english = await labelsIn(files.english).catch(() => () => undefined)
+  return sortByKind(keys.map(key => option(key, label(key), english(key))))
 }
 
 /** The stage option sources (docs/contracts/options.md §3.2), keyed by the installation folder. */
 export function srcStageOptionSources(installRoot: (context: OptionContext) => Promise<string>): Record<SrcStageSource, OptionSourceSpec> {
   const files = async (context: OptionContext) => {
-    const { args, i18n } = srcStageFiles(await installRoot(context))
-    return [args, i18n]
+    return Object.values(srcStageFiles(await installRoot(context)))
   }
   return Object.fromEntries(srcStageSourceNames.map((name): [SrcStageSource, OptionSourceSpec] => [name, {
     localFormat: true,
