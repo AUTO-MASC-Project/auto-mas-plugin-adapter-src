@@ -1,7 +1,7 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { overlayLeaves, type ManagedFiles } from '@auto-mas/plugin-sdk/server/adapters'
-import { assertWindowsProgramIdle } from '../../shared/game-plugins/native.ts'
+import { assertWindowsProgramIdle } from '@auto-mas/plugin-sdk/server/native-program'
 
 /**
  * Temporary edits to SRC's own configuration files.

@@ -5,7 +5,7 @@ import type { AdapterSpec } from '@auto-mas/plugin-sdk/server/adapters'
 import type { Script } from '@auto-mas/plugin-sdk/server/execution'
 import type { OptionContext } from '@auto-mas/plugin-sdk/server/option-sources'
 import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
-import { existingPath, optionalText, runObservedProcess, windowsOnly, type NativeObservation } from '../../shared/game-plugins/native.ts'
+import { existingPath, optionalText, runObservedProcess, windowsOnly, type NativeObservation } from '@auto-mas/plugin-sdk/server/native-program'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '@auto-mas/plugin-sdk/server/native-config'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
 import { prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy, srcGameClock, srcRunOverride } from './src-account.ts'
@@ -222,6 +222,6 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
     await assertSrcIdle(cwd, options.signal)
     await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`),
       template => srcRunOverride(template, srcAccount(script.accountConfig as Input ?? {})))
-    await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), true)
+    await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), { closeOnCompletion: true })
   },
 }

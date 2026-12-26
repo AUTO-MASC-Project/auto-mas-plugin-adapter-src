@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { InstallationProvider, InstallationSnapshot } from '@auto-mas/plugin-sdk/server/environment'
-import { existingPath } from '../../shared/game-plugins/native.ts'
+import { existingPath } from '@auto-mas/plugin-sdk/server/native-program'
 
 /** SRC 的脚本程序类型。 */
 export const srcKind = 'src'
