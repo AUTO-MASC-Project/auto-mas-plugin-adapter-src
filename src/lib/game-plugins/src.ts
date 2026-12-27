@@ -218,7 +218,7 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
   async run(script, options) {
     const target = options.target
     const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script, target?.kind === 'emulator' ? target.adb.serial : undefined)
-    if (!options.files) throw new Error('当前 AUTO-MAS 版本过旧，不支持托管 SRC 配置，请先更新 AUTO-MAS')
+    if (!options.files) throw new Error('当前 MASzuran 版本过旧，不支持托管 SRC 配置，请先更新 MASzuran')
     await closeRunningPrograms(srcPrograms(cwd), { signal: options.signal, log: options.log, executionTarget: script.executionTarget })
     await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`),
       template => srcRunOverride(template, srcAccount(script.accountConfig as Input ?? {})))
