@@ -46,8 +46,10 @@ function installRootOf(file: string) {
 }
 
 /** SRC and its Alas backend (toolkit/python.exe) of one install. */
-export async function assertSrcIdle(root: string, signal: AbortSignal) {
-  await Promise.all([join(root, 'src.exe'), join(root, 'toolkit', 'python.exe')].map(program => assertWindowsProgramIdle(program, signal)))
+export const srcPrograms = (root: string) => [join(root, 'src.exe'), join(root, 'toolkit', 'python.exe')]
+
+async function assertSrcIdle(root: string, signal: AbortSignal) {
+  await Promise.all(srcPrograms(root).map(program => assertWindowsProgramIdle(program, signal)))
 }
 
 /** Idle check before the host recovers edits left by a crashed run: SRC must not be running from that install. */

@@ -5,14 +5,14 @@ import type { AdapterSpec } from '@auto-mas/plugin-sdk/server/adapters'
 import type { Script } from '@auto-mas/plugin-sdk/server/execution'
 import type { OptionContext } from '@auto-mas/plugin-sdk/server/option-sources'
 import type { Field, Input } from '@auto-mas/plugin-sdk/server/ui'
-import { existingPath, optionalText, runObservedProcess, windowsOnly, type NativeObservation } from '@auto-mas/plugin-sdk/server/native-program'
+import { closeRunningPrograms, existingPath, optionalText, runObservedProcess, windowsOnly, type NativeObservation } from '@auto-mas/plugin-sdk/server/native-program'
 import { nativeConfigurationComponents, readNativeConfigurationFile, type NativeConfigurationSource } from '@auto-mas/plugin-sdk/server/native-config'
 import { describeSrcStages, srcSettingsFields } from './src-settings.ts'
 import { prepareSrcAccount, srcAccount, srcAccountFields, srcAccountSections, srcAccountTags as srcAccountDisplay, srcFromLegacy, srcGameClock, srcRunOverride } from './src-account.ts'
 import { observeSrcLog, parseSrcTaskLog } from './src-log.ts'
 import { srcStageOptionSources, srcStageSourceNames } from './src-stage-options.ts'
 import { srcKind, srcProgram, type SrcInstallation } from './src-program.ts'
-import { assertSrcIdle, patchSrcJson, srcIdle } from './src-runtime.ts'
+import { patchSrcJson, srcIdle, srcPrograms } from './src-runtime.ts'
 
 function profileName(input: Input) {
   const name = optionalText(input, 'profile') || 'src'
@@ -188,7 +188,7 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
     },
     ...srcStageOptionSources(installRoot),
   },
-  targets: { supports: [{ kind: 'emulator' }, { kind: 'other', note: '由 SRC 按原生档案连接设备' }] },
+  targets: { supports: [{ kind: 'emulator' }, { kind: 'other', note: '由 SRC 按原生档案连接设备' }], games: ['starrail'] },
   detailComponents: script => [{
     type: 'metrics', title: 'SRC 原生运行配置', query: 'src.native.preview', queryInput: { scriptId: script.id },
     fixed: { scriptId: script.id }, fields: [profileField],
@@ -219,7 +219,7 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
     const target = options.target
     const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script, target?.kind === 'emulator' ? target.adb.serial : undefined)
     if (!options.files) throw new Error('当前 AUTO-MAS 版本过旧，不支持托管 SRC 配置，请先更新 AUTO-MAS')
-    await assertSrcIdle(cwd, options.signal)
+    await closeRunningPrograms(srcPrograms(cwd), { signal: options.signal, log: options.log, executionTarget: script.executionTarget })
     await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`),
       template => srcRunOverride(template, srcAccount(script.accountConfig as Input ?? {})))
     await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), { closeOnCompletion: true })
