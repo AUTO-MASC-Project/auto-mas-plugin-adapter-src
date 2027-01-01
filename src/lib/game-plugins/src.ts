@@ -1,6 +1,7 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse } from 'yaml'
+import { runLogger } from '@auto-mas/plugin-sdk/server/logging'
 import type { AdapterSpec } from '@auto-mas/plugin-sdk/server/adapters'
 import type { Script } from '@auto-mas/plugin-sdk/server/execution'
 import type { OptionContext } from '@auto-mas/plugin-sdk/server/option-sources'
@@ -219,9 +220,11 @@ export const src: AdapterSpec & { accountTags: typeof srcAccountTags } = {
     const target = options.target
     const { command, installRoot: cwd, args, name, logs } = await srcRunConfiguration(script, target?.kind === 'emulator' ? target.adb.serial : undefined)
     if (!options.files) throw new Error('当前 MASuzuran 版本过旧，不支持托管 SRC 配置，请先更新 MASuzuran')
-    await closeRunningPrograms(srcPrograms(cwd), { signal: options.signal, log: options.log, executionTarget: script.executionTarget })
+    const logger = runLogger(options)
+    logger.debug(`SRC 档案：${name}`)
+    await closeRunningPrograms(srcPrograms(cwd), { signal: options.signal, logger, executionTarget: script.executionTarget })
     await patchSrcJson(options.files, cwd, join(cwd, 'config', `${name}.json`),
       template => srcRunOverride(template, srcAccount(script.accountConfig as Input ?? {})))
-    await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(options.log, name), { closeOnCompletion: true })
+    await runObservedProcess({ ...script, command, cwd, args }, options, logs, srcObservation(logger.info, name), { closeOnCompletion: true })
   },
 }
